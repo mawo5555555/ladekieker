@@ -1,4 +1,4 @@
-var VER='0.3.0';
+var VER='0.3.1';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0};
@@ -75,7 +75,7 @@ function getRoute(){var f=$('from').value.trim(),t=$('to').value.trim();
 $('go').onclick=function(){var b=$('go');b.textContent='Rechne …';$('rlist').innerHTML='';
  getRoute().then(function(r){return doRoute(r)}).then(function(){b.textContent='Strecke berechnen'}).catch(function(e){b.textContent='Strecke berechnen';$('rsum').innerHTML='<div class="honest">'+esc(e.message)+'.</div>'})};
 // Verbrauchsmodell (ungeprüft, Näherungswerte aus öffentlichen Ratgebern/Erfahrungswerten, siehe Info-Tab)
-var BAT={sr:{n:'Standard Range (LFP) ca. 57 kWh nutzbar',k:57,pk:170,f:1.0},lr:{n:'Long Range ca. 75 kWh nutzbar',k:75,pk:250,f:0.96}};
+var BAT={sr:{n:'Standard Range ca. 57 kWh nutzbar (dein Auto, aus Reichweitenwerten abgeleitet)',k:57,pk:170,f:1.0},lr:{n:'Long Range ca. 75 kWh nutzbar',k:75,pk:250,f:0.96}};
 function baseKwh(v){var T=[[80,12.5],[100,14.5],[120,17.5],[130,19.5],[140,21.5],[150,24]];if(v<=T[0][0])return T[0][1];for(var i=1;i<T.length;i++)if(v<=T[i][0]){var a=T[i-1],b=T[i];return a[1]+(b[1]-a[1])*(v-a[0])/(b[0]-a[0])}return 24+(v-150)*.15}
 function tempF(t){var T=[[-10,1.5],[-5,1.4],[0,1.28],[10,1.12],[20,1.0],[30,1.05]];if(t<=T[0][0])return T[0][1];for(var i=1;i<T.length;i++)if(t<=T[i][0]){var a=T[i-1],b=T[i];return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0])}return 1.05}
 function KF(){return +(localStorage.getItem('lk_k')||1)}
