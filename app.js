@@ -1,4 +1,4 @@
-var VER='0.2.1';
+var VER='0.2.2';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0};
@@ -48,7 +48,7 @@ function bab(s){return /BAB|Autobahn|Raststätte|Rasthof|Autohof|Rastplatz|\bA ?
 function tags(s){var t='<span class="tag">'+s[3]+' kW</span><span class="tag">'+s[4]+' Punkte</span>';
  if(bab(s))t+='<span class="tag b">Autobahn/Rasthof</span>';
  if(s[7])t+='<span class="tag g">kostenlos</span>';return t}
-function nav(s){var q=s[0]+','+s[1];var live='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s[2]+' Ladestation '+s[9]+' '+s[8])+'';return '<a class="btn s" style="display:block;text-align:center;line-height:48px;text-decoration:none;margin-top:8px" href="'+(s[2]=='Tesla'?'https://www.google.com/maps/search/?api=1&query='+q:live)+'" target="_blank" rel="noopener">Belegung in Google Maps ansehen</a><div class="row" style="margin-top:8px"><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://maps.apple.com/?daddr='+q+'&dirflg=d" target="_blank">Apple Karten</a><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination='+q+'&travelmode=driving" target="_blank">Google Maps</a><button class="btn s" onclick="cp(\''+q+'\',this)">Koordinaten</button></div>'}
+function nav(s){var q=s[0]+','+s[1];var live='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((s[2]=='Tesla'?'Tesla Supercharger ':s[2]+' Ladestation ')+s[9]+' '+s[8])+'';return '<a class="btn s" style="display:block;text-align:center;line-height:48px;text-decoration:none;margin-top:8px" href="'+live+'" target="_blank" rel="noopener">Belegung in Google Maps ansehen</a><div class="row" style="margin-top:8px"><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://maps.apple.com/?daddr='+q+'&dirflg=d" target="_blank">Apple Karten</a><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination='+q+'&travelmode=driving" target="_blank">Google Maps</a><button class="btn s" onclick="cp(\''+q+'\',this)">Koordinaten</button></div>'}
 window.cp=function(t,b){if(navigator.clipboard)navigator.clipboard.writeText(t);b.textContent='kopiert ✓'};
 window.fav=function(k,b){if(FAV[k]){delete FAV[k];b.textContent='☆'}else{FAV[k]=1;b.textContent='★'}localStorage.setItem('lk_fav',JSON.stringify(FAV));meView()};
 window.umg=function(k,b){var s=SM[k];b.textContent='Prüfe …';var q='[out:json][timeout:15];(way(around:600,'+s[0]+','+s[1]+')["highway"~"^motorway(_link)?$"];nwr(around:400,'+s[0]+','+s[1]+')["highway"="services"];nwr(around:300,'+s[0]+','+s[1]+')["amenity"~"^(restaurant|fast_food|cafe|toilets)$"];);out tags 60;';
