@@ -1,7 +1,7 @@
-var VER='0.4.0';
+var VER='0.5.0';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
-var F={tesla:1,ionity:1,more:1,adhoc:0};
+var F={tesla:1,ionity:1,more:1,adhoc:0,mp:0};
 var STAND='21.12.2026';
 // Anbieter: nur was belegt ist, steht als "offiziell"; Blog-Werte sind "unbestätigt"
 var PROV={
@@ -30,22 +30,26 @@ function drawAll(){allL.clearLayers();if(map.getZoom()<8||ROUTE)return;var b=map
  for(var i=0;i<ST.length&&n<1200;i++){var s=ST[i];if(!b.contains([s[0],s[1]]))continue;if(map.getZoom()<10&&s[3]<150)continue;n++;mk(s,3.5)}}
 function mk(s,r){var m=L.circleMarker([s[0],s[1]],{radius:r,color:'#fff',weight:1,fillColor:col(s[2]),fillOpacity:.9});m.on('click',function(){show(s)});m.addTo(ROUTE?rteL:allL)}
 map.on('moveend',drawAll);
-function fok(s){var c=cls(s[2]);if(!F[c])return false;if(F.adhoc&&!(s[5]||s[6]||s[2]=='Tesla'))return false;return s[3]>=+$('mode').value}
+var MPB={'Fastned':['b','Fastned: 2 Quellen (electrive, Fahrerberichte), Stand Nov 2025'],'IONITY':['w','IONITY: 1 Quelle (GoingElectric), zweite fehlt'],'Shell Recharge':['w','Shell Recharge: Fahrerberichte, keine offizielle Liste'],'EWE Go':['w','EWE Go: Forum, Preise widersprüchlich (50–84 ct)'],'mblty':['w','mblty: Einzelbericht (ca. 66 ct)']};
+function mpl(s){if(s[2]=='Tesla')return['s','Supercharger: im Tesla-Konto integriert'];return MPB[s[2]]||['u','Keine Angabe gefunden – Tesla nennt keine Betreiberliste (Stand Dez 2026)']}
+function mpTag(s){var m=mpl(s),t={s:'MultiPass: sicher',b:'MultiPass: belegt',w:'MultiPass: wahrscheinlich',u:'MultiPass: unbekannt'}[m[0]];return '<span class="tag mp'+m[0]+'" title="'+esc(m[1])+'">'+t+'</span>'}
+function fok(s){var c=cls(s[2]);if(!F[c])return false;if(F.mp&&!(mpl(s)[0]=='s'||mpl(s)[0]=='b'||mpl(s)[0]=='w'))return false;if(F.adhoc&&!(s[5]||s[6]||s[2]=='Tesla'))return false;return s[3]>=+$('mode').value}
 // Zahlungsurteil: auf einen Blick, nach deinen Zugängen
 function verdict(s){var b=s[2],p=pv(b),how=[];
  if(b=='Tesla')return{l:'g',h:'Sofort: einstecken, Tesla-Konto',d:'Keine Anmeldung, Preis siehst du im Auto/in der Tesla-App.'};
- if(ACC.mp)how.push('Schlüsselkarte antippen oder in der Tesla-App wählen (MultiPass). Ob genau diese Säule dabei ist, zeigt dein Auto-Navi.');
+ if(ACC.mp&&['s','b','w'].indexOf(mpl(s)[0])>=0)how.push('Schlüsselkarte antippen oder in der Tesla-App wählen (MultiPass). Ob genau diese Säule dabei ist, zeigt dein Auto-Navi.');
  if(s[5]&&ACC.nfc)how.push('EC-/Kreditkarte kontaktlos');
  var own=(b=='IONITY'&&ACC.ionity)||(b=='EnBW'&&ACC.enbw)||(b=='BP Europa SE'&&ACC.aral)||(b=='Fastned'&&ACC.fastned);
  if(own)how.push('dein Konto bei '+p.n);
  if(ACC.maingau&&s[6])how.push('Ladekarte (Roaming), Preis vorher in der App prüfen');
  if(own||(s[5]&&ACC.nfc))return{l:'g',h:'Sofort möglich',d:how.join(' · ')};
- if(ACC.mp&&b!='Tesla')return{l:'b',h:'Wahrscheinlich über MultiPass',d:how.join(' · ')+(s[6]?' · sonst QR-Code (Online-Zahlung)':'')};
+ if(ACC.mp&&b!='Tesla'){var m=mpl(s);if(m[0]=='b'||m[0]=='w')return{l:'b',h:(m[0]=='b'?'MultiPass belegt':'MultiPass wahrscheinlich')+' – im Auto-Navi prüfen',d:m[1]+' · '+how.join(' · ')};}
+ if(ACC.mp&&b!='Tesla'&&0)return{l:'b',h:'',d:how.join(' · ')+(s[6]?' · sonst QR-Code (Online-Zahlung)':'')};
  if(s[6])return{l:'b',h:'QR-Code, meist ohne Konto',d:'Online-Zahlung mit Karte, ein paar Minuten. '+(s[5]?'Auch Karte am Leser (NFC).':'')};
  if(s[5])return{l:'b',h:'Karte am Leser',d:'EC-/Kreditkarte vorhalten.'};
  return{l:'w',h:'Zahlung unklar',d:'Im Register steht keine Ad-hoc-Zahlung. Konto/Ladekarte nötig oder an der Säule nachsehen.'}}
 function bab(s){return /BAB|Autobahn|Raststätte|Rasthof|Autohof|Rastplatz|\bA ?\d{1,3}\b/.test(s[9]+' '+s[8])}
-function tags(s){var t='<span class="tag">'+s[3]+' kW</span><span class="tag">'+s[4]+' Punkte</span>';
+function tags(s){var t=mpTag(s)+'<span class="tag">'+s[3]+' kW</span><span class="tag">'+s[4]+' Punkte</span>';
  if(bab(s))t+='<span class="tag b">Autobahn/Rasthof</span>';
  if(s[7])t+='<span class="tag g">kostenlos</span>';return t}
 function nav(s){var q=s[0]+','+s[1];var live='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((s[2]=='Tesla'?'Tesla Supercharger ':s[2]+' Ladestation ')+s[9]+' '+s[8])+'';return '<a class="btn s" style="display:block;text-align:center;line-height:48px;text-decoration:none;margin-top:8px" href="'+live+'" target="_blank" rel="noopener">Belegung in Google Maps ansehen</a><div class="row" style="margin-top:8px"><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://maps.apple.com/?daddr='+q+'&dirflg=d" target="_blank">Apple Karten</a><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination='+q+'&travelmode=driving" target="_blank">Google Maps</a><button class="btn s" onclick="cp(\''+q+'\',this)">Koordinaten</button></div>'}

@@ -53,7 +53,8 @@ input,select{width:100%;min-height:48px;border-radius:12px;border:1px solid var(
 table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 a{color:var(--ac2)}
 #ver{position:fixed;right:8px;top:6px;font-size:11px;color:var(--mut);z-index:800;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:6px}
-#adv{margin:10px 0}#adv summary,details.plan summary{cursor:pointer;font-weight:700;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)}details.plan{margin:14px 0}.card.t{border-left:4px solid #e5484d}.card.d{border-left:4px solid #3ea6ff}.kind{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px;margin-right:6px}.kind.t{background:#e5484d33;color:#ff9aa0}.kind.d{background:#3ea6ff33;color:#8cc8ff}
+#adv{margin:10px 0}#adv summary,details.plan summary{cursor:pointer;font-weight:700;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)}details.plan{margin:14px 0}.card.t{border-left:4px solid #e5484d}.card.d{border-left:4px solid #3ea6ff}.tag.mps,.tag.mpb{background:#1b7a3c;color:#fff}.tag.mpw{background:#8a6d00;color:#fff}.tag.mpu{background:#333;color:#aaa}
+.kind{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px;margin-right:6px}.kind.t{background:#e5484d33;color:#ff9aa0}.kind.d{background:#3ea6ff33;color:#8cc8ff}
 </style></head><body>
 <div id="app"><div id="map"></div>
 <div id="panel">
@@ -80,6 +81,7 @@ a{color:var(--ac2)}
 <button class="chip on" data-f="tesla">Tesla Supercharger</button>
 <button class="chip on" data-f="ionity">IONITY</button>
 <button class="chip on" data-f="more">Weitere Anbieter</button>
+<button class="chip" data-f="mp">nur mit MultiPass (belegt/wahrscheinlich)</button>
 <button class="chip" data-f="adhoc">nur mit Karte/ohne Konto</button>
 </div>
 </details>
@@ -92,7 +94,7 @@ a{color:var(--ac2)}
 <section class="pane" id="p-me"></section>
 <section class="pane" id="p-info"></section>
 </div></div>
-<div id="ver">LadeKieker v0.4.0</div>
+<div id="ver">LadeKieker v0.5.0</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="app.js"></script>
 <!--upd-start--><script>/* update-hinweis v2 – gemeinsamer Baustein: "Neue Version verfügbar – Neu laden".
