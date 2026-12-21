@@ -1,17 +1,24 @@
-var VER='0.1.2';
+var VER='0.2.0';
 var $=function(i){return document.getElementById(i)};
-var ST=[],META={},ROUTE=null,SEL=null;
+var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0};
-var PRICE={
- 'Tesla':'ca. 0,34–0,42 €/kWh für dein Tesla (Preis steht in der Tesla-App)',
- 'IONITY':'ad hoc ca. 0,69–0,80 €/kWh',
- 'EnBW':'ad hoc ca. 0,79 €/kWh (mit Tarif deutlich weniger)',
- 'Fastned':'ca. 0,69 €/kWh',
- 'Aral pulse':'ca. 0,62 €/kWh (mit Konto), 0,79 € ohne'
+var STAND='21.12.2026';
+// Anbieter: nur was belegt ist, steht als "offiziell"; Blog-Werte sind "unbestätigt"
+var PROV={
+ 'Tesla':{n:'Tesla Supercharger',acc:'Tesla-Konto, keine Anmeldung',price:'Preis zeigt Auto/Tesla-App vor dem Start. Blogs: ca. 0,34–0,42 €/kWh für dich (unbestätigt)',conf:'u',src:'Preise: elektronik-zeit.de, hh-autos.com',link:'https://www.tesla.com/de_de/support/charging/ev-roaming/tesla-multipass'},
+ 'IONITY':{n:'IONITY',acc:'„Direct“ ohne Anmeldung (QR, Karte/kontaktlos). Abo nur in der IONITY-App',price:'ionity.eu nennt 0,42 €/kWh (Datum der Seite unklar), Blogs 0,69–0,80 €. Widerspruch: vor dem Start in der App prüfen',conf:'u',src:'ionity.eu/network/access-and-payments, gelesen '+STAND,link:'https://ionity.eu/network/access-and-payments'},
+ 'Fastned':{n:'Fastned',acc:'Karte am Säulen-Leser antippen (Visa, Mastercard, AMEX), ohne Konto',price:'0,69 €/kWh; Gold-Abo 0,49 €/kWh für 5,99 €/Monat (Aktion bis 31.01.2027)',conf:'o',src:'fastnedcharging.com/de, gelesen '+STAND,link:'https://fastnedcharging.com/de'},
+ 'EnBW':{n:'EnBW mobility+',acc:'App mit Konto oder Ladekarte. Laden ohne Konto: nicht belegt',price:'Fremdsäulen 54–89 ct/kWh (offiziell). Ad hoc ca. 0,79 € laut Blogs (unbestätigt)',conf:'o',src:'enbw.com/elektromobilitaet, gelesen '+STAND,link:'https://www.enbw.com/elektromobilitaet'},
+ 'BP Europa SE':{n:'Aral pulse',acc:'App/Karte; Kartenzahlung an neuen Säulen laut EU-Regel (AFIR)',price:'Blogs: ca. 0,62 € mit Konto, 0,79 € ohne (unbestätigt, Seite war nicht abrufbar)',conf:'u',src:'schmidtisblog.de, hh-autos.com',link:'https://www.aral-pulse.de'}
 };
+function pv(b){return PROV[b]||null}
+var ACC_DEF=[['mp','Tesla MultiPass aktiviert (Tesla-App → Zahlungen verwalten)'],['nfc','EC-/Kreditkarte kontaktlos dabei'],['ionity','IONITY-App/Passport'],['enbw','EnBW mobility+'],['aral','Aral pulse'],['fastned','Fastned-App'],['maingau','Maingau/andere Ladekarte']];
+var ACC=JSON.parse(localStorage.getItem('lk_acc')||'{}'),FAV=JSON.parse(localStorage.getItem('lk_fav')||'{}');
+function saveAcc(){localStorage.setItem('lk_acc',JSON.stringify(ACC))}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function cls(b){return b=='Tesla'?'tesla':b=='IONITY'?'ionity':'more'}
 function col(b){return b=='Tesla'?'#ff5d5d':b=='IONITY'?'#b27bff':'#4aa8ff'}
+function key(s){return s[0].toFixed(4)+','+s[1].toFixed(4)}
 function dec(str){var i=0,la=0,lo=0,o=[];while(i<str.length){var b,sh=0,r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):(r>>1);sh=0;r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):(r>>1);o.push([la/1e5,lo/1e5])}return o}
 function hav(a,b,c,d){var R=6371,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.asin(Math.sqrt(h))}
 // Karte
@@ -24,47 +31,83 @@ function drawAll(){allL.clearLayers();if(map.getZoom()<8||ROUTE)return;var b=map
 function mk(s,r){var m=L.circleMarker([s[0],s[1]],{radius:r,color:'#fff',weight:1,fillColor:col(s[2]),fillOpacity:.9});m.on('click',function(){show(s)});m.addTo(ROUTE?rteL:allL)}
 map.on('moveend',drawAll);
 function fok(s){var c=cls(s[2]);if(!F[c])return false;if(F.adhoc&&!(s[5]||s[6]||s[2]=='Tesla'))return false;return s[3]>=+$('mode').value}
+// Zahlungsurteil: auf einen Blick, nach deinen Zugängen
+function verdict(s){var b=s[2],p=pv(b),how=[];
+ if(b=='Tesla')return{l:'g',h:'Sofort: einstecken, Tesla-Konto',d:'Keine Anmeldung, Preis siehst du im Auto/in der Tesla-App.'};
+ if(ACC.mp)how.push('Schlüsselkarte antippen oder in der Tesla-App wählen (MultiPass). Ob genau diese Säule dabei ist, zeigt dein Auto-Navi.');
+ if(s[5]&&ACC.nfc)how.push('EC-/Kreditkarte kontaktlos');
+ var own=(b=='IONITY'&&ACC.ionity)||(b=='EnBW'&&ACC.enbw)||(b=='BP Europa SE'&&ACC.aral)||(b=='Fastned'&&ACC.fastned);
+ if(own)how.push('dein Konto bei '+p.n);
+ if(ACC.maingau&&s[6])how.push('Ladekarte (Roaming), Preis vorher in der App prüfen');
+ if(own||(s[5]&&ACC.nfc))return{l:'g',h:'Sofort möglich',d:how.join(' · ')};
+ if(ACC.mp&&b!='Tesla')return{l:'b',h:'Wahrscheinlich über MultiPass',d:how.join(' · ')+(s[6]?' · sonst QR-Code (Online-Zahlung)':'')};
+ if(s[6])return{l:'b',h:'QR-Code, meist ohne Konto',d:'Online-Zahlung mit Karte, ein paar Minuten. '+(s[5]?'Auch Karte am Leser (NFC).':'')};
+ if(s[5])return{l:'b',h:'Karte am Leser',d:'EC-/Kreditkarte vorhalten.'};
+ return{l:'w',h:'Zahlung unklar',d:'Im Register steht keine Ad-hoc-Zahlung. Konto/Ladekarte nötig oder an der Säule nachsehen.'}}
+function bab(s){return /BAB|Autobahn|Raststätte|Rasthof|Autohof|Rastplatz|\bA ?\d{1,3}\b/.test(s[9]+' '+s[8])}
 function tags(s){var t='<span class="tag">'+s[3]+' kW</span><span class="tag">'+s[4]+' Punkte</span>';
- if(s[2]=='Tesla')t+='<span class="tag g">Tesla-App, ohne Anmeldung</span>';
- if(s[5])t+='<span class="tag g">Karte (NFC)</span>';
- if(s[6])t+='<span class="tag b">Online/QR</span>';
- if(s[7])t+='<span class="tag g">kostenlos</span>';
- if(!s[5]&&!s[6]&&s[2]!='Tesla')t+='<span class="tag w">Zahlung unklar</span>';
- return t}
+ if(bab(s))t+='<span class="tag b">Autobahn/Rasthof</span>';
+ if(s[7])t+='<span class="tag g">kostenlos</span>';return t}
 function nav(s){var q=s[0]+','+s[1];return '<div class="row" style="margin-top:8px"><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://maps.apple.com/?daddr='+q+'&dirflg=d" target="_blank">Apple Karten</a><a class="btn s" style="text-align:center;line-height:48px;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination='+q+'&travelmode=driving" target="_blank">Google Maps</a><button class="btn s" onclick="cp(\''+q+'\',this)">Koordinaten</button></div>'}
 window.cp=function(t,b){if(navigator.clipboard)navigator.clipboard.writeText(t);b.textContent='kopiert ✓'};
-function card(s,x){return '<div class="card"><div class="stat"><span class="big">'+(x&&x.km!=null?Math.round(x.km)+' km':'')+'</span><h3>'+esc(s[2])+' · '+esc(s[8])+'</h3></div><div class="sub">'+esc(s[9])+(x&&x.d!=null?' · '+(x.d<.8?'direkt an der Strecke':'ca. +'+Math.max(1,Math.round(x.d*2*1.4/ 0.8))+' min Umweg ('+x.d.toFixed(1)+' km abseits)'):'')+'</div><div>'+tags(s)+'</div><div class="sub">'+esc(PRICE[s[2]]||'Preis: an der Säule/per QR, hier nicht bekannt')+'</div><div class="sub">Belegung: nicht live (kein offener Live-Dienst, siehe Info)</div>'+(x&&x.rec?'<div class="tag g">Empfohlener Ladebereich</div>':'')+nav(s)+'</div>'}
+window.fav=function(k,b){if(FAV[k]){delete FAV[k];b.textContent='☆'}else{FAV[k]=1;b.textContent='★'}localStorage.setItem('lk_fav',JSON.stringify(FAV));meView()};
+window.umg=function(k,b){var s=SM[k];b.textContent='Prüfe …';var q='[out:json][timeout:15];(way(around:600,'+s[0]+','+s[1]+')["highway"~"^motorway(_link)?$"];nwr(around:400,'+s[0]+','+s[1]+')["highway"="services"];nwr(around:300,'+s[0]+','+s[1]+')["amenity"~"^(restaurant|fast_food|cafe|toilets)$"];);out tags 60;';
+ fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(j){var m=0,sv=0,f=0,t=0,fd=0;j.elements.forEach(function(e){var g=e.tags||{};if(/^motorway/.test(g.highway||''))m++;else if(g.highway=='services')sv++;else if(g.amenity=='toilets')t++;else fd++});
+  b.parentNode.innerHTML='<div class="sub">Autobahn bis ~600 m: <b>'+(m?'ja':'nein')+'</b> · Rastanlage: <b>'+(sv?'ja':'nein')+'</b> · Essen/Café bis 300 m: <b>'+(fd?'ja ('+fd+')':'nicht eingetragen')+'</b> · WC: <b>'+(t?'ja':'nicht eingetragen')+'</b><br>Quelle OpenStreetMap, Einträge können fehlen.</div>'}).catch(function(){b.textContent='Nicht erreichbar, später nochmal'})};
+function card(s,x){var k=key(s),v=verdict(s),p=pv(s[2]),f=FAV[k]?'★':'☆';
+ return '<div class="card"><div class="stat"><span class="big">'+(x&&x.km!=null?Math.round(x.km)+' km':'')+'</span><h3>'+esc(s[2])+' · '+esc(s[8])+'</h3><button class="star" onclick="fav(\''+k+'\',this)" aria-label="Favorit">'+f+'</button></div>'+
+ '<div class="sub">'+esc(s[9])+(x&&x.d!=null?' · '+(x.d<.8?'direkt an der Strecke':'ca. +'+Math.max(1,Math.round(x.d*2*1.4/.8))+' min Umweg ('+x.d.toFixed(1)+' km abseits)'):'')+'</div>'+
+ '<div class="vd '+v.l+'">'+esc(v.h)+'<small>'+esc(v.d)+'</small></div><div>'+tags(s)+'</div>'+
+ '<div class="sub">'+esc(p?'Preis: '+p.price:'Preis: an der Säule/per QR, hier nicht bekannt')+'</div>'+
+ '<div class="sub">Frei/besetzt: nicht live. Im Tesla-Navi (Supercharger live) oder in Google Maps prüfen.</div>'+
+ (x&&x.rec?'<div class="tag g">Empfohlener Ladebereich</div>':'')+nav(s)+'<div style="margin-top:8px"><button class="btn s" style="width:100%" onclick="umg(\''+k+'\',this)">Umgebung prüfen: Autobahn, Essen, WC</button></div></div>'}
 function show(s){SEL=s;L.popup({maxWidth:300}).setLatLng([s[0],s[1]]).setContent('<b>'+esc(s[2])+'</b> '+esc(s[8])+'<br>'+s[3]+' kW · '+s[4]+' Punkte').openOn(map)}
 // Route
-function seg(p,a,b,c,d){}
-function nearest(R,la,lo){var best=1e9,bi=0,k=Math.cos(la*Math.PI/180);for(var i=0;i<R.p.length;i+=1){var dy=(R.p[i][0]-la)*111.2,dx=(R.p[i][1]-lo)*111.2*k,d=dx*dx+dy*dy;if(d<best){best=d;bi=i}}return[Math.sqrt(best),bi]}
+function nearest(R,la,lo){var best=1e9,bi=0,k=Math.cos(la*Math.PI/180);for(var i=0;i<R.q.length;i++){var dy=(R.q[i][0]-la)*111.2,dx=(R.q[i][1]-lo)*111.2*k,d=dx*dx+dy*dy;if(d<best){best=d;bi=i}}return[Math.sqrt(best),R.qc[bi]]}
 function geocode(q){if(/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(q)){var a=q.split(',');return Promise.resolve([+a[0],+a[1]])}
  return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=de&q='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(j){if(!j.length)throw new Error('Ort nicht gefunden: '+q);return[+j[0].lat,+j[0].lon]})}
-var GPS=null;$('from').value=localStorage.getItem('sl_f')||'';$('to').value=localStorage.getItem('sl_t')||'';
+var GPS=null;$('from').value=localStorage.getItem('lk_f')||'';$('to').value=localStorage.getItem('lk_t')||'';
 $('gps').onclick=function(){navigator.geolocation.getCurrentPosition(function(p){GPS=[p.coords.latitude,p.coords.longitude];$('from').value=GPS[0].toFixed(4)+','+GPS[1].toFixed(4)},function(){alert('Standort nicht erlaubt')})};
 function getRoute(){var f=$('from').value.trim(),t=$('to').value.trim();
  if(!f||!t)return Promise.reject(new Error('Start und Ziel eingeben'));
- localStorage.setItem('sl_f',f);localStorage.setItem('sl_t',t);
+ localStorage.setItem('lk_f',f);localStorage.setItem('lk_t',t);
  return Promise.all([geocode(f),geocode(t)]).then(function(c){return fetch('https://router.project-osrm.org/route/v1/driving/'+c[0][1]+','+c[0][0]+';'+c[1][1]+','+c[1][0]+'?overview=full&geometries=polyline').then(function(r){return r.json()})}).then(function(d){if(d.code!='Ok')throw new Error('Keine Route');var r=d.routes[0];return{poly:r.geometry,km:r.distance/1000,min:r.duration/60}})}
 $('go').onclick=function(){var b=$('go');b.textContent='Rechne …';$('rlist').innerHTML='';
  getRoute().then(function(r){doRoute(r);b.textContent='Strecke berechnen'}).catch(function(e){b.textContent='Strecke berechnen';$('rsum').innerHTML='<div class="honest">'+esc(e.message)+'.</div>'})};
+// Ladeplan: mehrere Stopps. Regeln: Ankunft nie unter 10 %, laden auf höchstens 80 %, Akku ca. 75 kWh, Ladeleistung grob 70 % der Säulenleistung (max. 170 kW)
+function plan(R,res,soc,rng,pref){var stops=[],pos=0,cur=soc,MIN=10,TGT=80,g=0,warn=null;
+ while(g++<10){var remain=R.km-pos,reach=(cur-MIN)/100*rng;if(remain<=reach)break;
+  var lo=pos+Math.max(12,reach*.5),hi=pos+reach-3,c=res.filter(function(x){return x.km>=lo&&x.km<=hi&&x.s[3]>=100});
+  if(!c.length)c=res.filter(function(x){return x.km>pos+8&&x.km<=hi});
+  if(!c.length){warn='Auf Kilometer '+Math.round(pos)+'–'+Math.round(pos+reach)+' gibt es mit deinen Filtern keinen Ladeort. Filter lockern oder früher laden.';break}
+  c.forEach(function(x){var t=x.s[2]=='Tesla';x.sc=(pref=='tesla'&&t?1000:0)+(pref=='third'&&!t?1000:0)+Math.min(x.s[3],250)-x.d*25+(x.km-pos)*.6});
+  c.sort(function(a,b){return b.sc-a.sc});var x=c[0];
+  var arr=cur-((x.km-pos)+x.d*2.8)/rng*100,need=(R.km-x.km)/rng*100+MIN+4,tgt=Math.min(TGT,Math.max(Math.ceil(need/5)*5,arr+10));
+  var kwh=(tgt-arr)/100*75,pw=Math.min(x.s[3],170)*.7,min=Math.round(kwh/pw*60);
+  var alt=res.filter(function(y){return y!==x&&Math.abs(y.km-x.km)<=30&&y.s[3]>=50&&((x.s[2]=='Tesla')?y.s[2]!='Tesla':y.s[2]=='Tesla')}).sort(function(a,b){return b.s[3]-a.s[3]}).slice(0,2);
+  stops.push({x:x,arr:arr,tgt:tgt,min:min,alt:alt});pos=x.km;cur=tgt}
+ return{stops:stops,end:cur-(R.km-pos)/rng*100,warn:warn}}
 function doRoute(r){var p=dec(r.poly),cum=[0];for(var i=1;i<p.length;i++)cum.push(cum[i-1]+hav(p[i-1][0],p[i-1][1],p[i][0],p[i][1]));
- var R={p:p,cum:cum,km:cum[cum.length-1]};ROUTE=R;rteL.clearLayers();allL.clearLayers();
+ var q=[],qc=[],last=-9;for(var i=0;i<p.length;i++){if(cum[i]-last>=.8||i==p.length-1){q.push(p[i]);qc.push(cum[i]);last=cum[i]}}
+ var R={p:p,cum:cum,q:q,qc:qc,km:cum[cum.length-1]};ROUTE=R;rteL.clearLayers();allL.clearLayers();
  L.polyline(p,{color:'#3ddc97',weight:5,opacity:.85}).addTo(rteL);map.fitBounds(L.polyline(p).getBounds(),{padding:[20,20]});
- var mnla=1e9,mxla=-1e9,mnlo=1e9,mxlo=-1e9;p.forEach(function(q){mnla=Math.min(mnla,q[0]);mxla=Math.max(mxla,q[0]);mnlo=Math.min(mnlo,q[1]);mxlo=Math.max(mxlo,q[1])});
- var W=3,res=[];for(var i=0;i<ST.length;i++){var s=ST[i];if(s[0]<mnla-.05||s[0]>mxla+.05||s[1]<mnlo-.08||s[1]>mxlo+.08||!fok(s))continue;var n=nearest(R,s[0],s[1]);if(n[0]<=W)res.push({s:s,d:n[0],km:cum[n[1]]})}
- var soc=+$('soc').value,rng=+$('rng').value,arr=soc-R.km/rng*100,need=arr<10;
- var lo=need?Math.max(0,(soc-45)/100*rng):-1,hi=need?(soc-12)/100*rng:-1;
- res.forEach(function(x){x.rec=need&&x.km>=lo&&x.km<=hi&&x.s[3]>=100});
+ var mnla=1e9,mxla=-1e9,mnlo=1e9,mxlo=-1e9;q.forEach(function(z){mnla=Math.min(mnla,z[0]);mxla=Math.max(mxla,z[0]);mnlo=Math.min(mnlo,z[1]);mxlo=Math.max(mxlo,z[1])});
+ var W=3,res=[];for(var i=0;i<ST.length;i++){var s=ST[i];if(s[0]<mnla-.05||s[0]>mxla+.05||s[1]<mnlo-.08||s[1]>mxlo+.08||!fok(s))continue;var n=nearest(R,s[0],s[1]);if(n[0]<=W)res.push({s:s,d:n[0],km:n[1]})}
  res.sort(function(a,b){return a.km-b.km});
- var h='<div class="card"><div class="stat"><span class="big">'+Math.round(R.km)+' km</span><span>ca. '+Math.floor(r.min/60)+' h '+Math.round(r.min%60)+' min</span></div>';
- h+=need?'<div class="tag w">Ankunft nur ca. '+Math.max(0,Math.round(arr))+' % → Ladestopp nötig</div>':'<div class="tag g">Ankunft ca. '+Math.round(arr)+' % – ohne Ladestopp machbar</div>';
- h+='<div class="sub">'+res.length+' Ladeorte bis 3 km an der Strecke mit deinen Filtern. Autobahn-Nähe = Abstand zur Route.</div></div>';
- var best=res.filter(function(x){return x.rec}).sort(function(a,b){return (b.s[2]=='Tesla')-(a.s[2]=='Tesla')||b.s[3]-a.s[3]}).slice(0,3);
- if(best.length)h+='<div class="sub" style="margin:10px 0 0;font-weight:700;color:var(--ac)">Beste Ladestopps (nach Akku-Stand passend)</div>'+best.map(function(x){return card(x.s,x)}).join('')+'<div class="sub" style="margin:10px 0 0;font-weight:700">Alle Ladeorte an der Strecke</div>';
+ var soc=+$('soc').value,rng=+$('rng').value,arr=soc-R.km/rng*100,need=arr<10;
+ var P=need?plan(R,res,soc,rng,$('pref').value):{stops:[],end:arr};
+ var h='<div class="card"><div class="stat"><span class="big">'+Math.round(R.km)+' km</span><span>ca. '+Math.floor(r.min/60)+' h '+Math.round(r.min%60)+' min Fahrzeit</span></div>';
+ var tm=P.stops.reduce(function(a,s){return a+s.min},0);
+ h+=need?'<div class="tag w">'+P.stops.length+' Ladestopp'+(P.stops.length==1?'':'s')+', ca. '+tm+' min laden</div><div class="tag g">Ankunft ca. '+Math.max(0,Math.round(P.end))+' %</div>':'<div class="tag g">Ankunft ca. '+Math.round(arr)+' % – ohne Ladestopp machbar</div>';
+ h+='<div class="sub">'+res.length+' Ladeorte bis 3 km an der Strecke mit deinen Filtern. Zeiten sind grobe Schätzungen (Akku 75 kWh, Winter).</div></div>';
+ if(P.warn)h+='<div class="honest">'+esc(P.warn)+'</div>';
+ P.stops.forEach(function(st,i){var x=st.x;
+  h+='<div class="sub" style="margin:12px 0 0;font-weight:700;color:var(--ac)">Stopp '+(i+1)+' · Ankunft '+Math.max(0,Math.round(st.arr))+' % → laden auf '+st.tgt+' % (ca. '+st.min+' min)</div>'+card(x.s,x);
+  if(st.alt.length)h+='<div class="sub" style="margin:4px 0 0;font-weight:700">'+(x.s[2]=='Tesla'?'Alternative Drittanbieter in der Nähe':'Alternative Supercharger in der Nähe')+'</div>'+st.alt.map(function(y){return card(y.s,y)}).join('')});
  $('rsum').innerHTML=h;$('rform').style.display='none';$('chg').style.display='block';
- $('rlist').innerHTML=res.map(function(x){return card(x.s,x)}).join('')||'<div class="honest">Nichts gefunden – Filter lockern.</div>';
- res.forEach(function(x){mk(x.s,x.rec?9:6)});
+ $('rlist').innerHTML='<div class="sub" style="margin:12px 0 0;font-weight:700">Alle Ladeorte an der Strecke ('+res.length+')</div>'+(res.slice(0,150).map(function(x){return card(x.s,x)}).join('')||'<div class="honest">Nichts gefunden – Filter lockern.</div>')+(res.length>150?'<div class="hint">Nur die ersten 150 gezeigt, Karte zeigt alle.</div>':'');
+ var pk={};P.stops.forEach(function(st){pk[key(st.x.s)]=1});
+ res.forEach(function(x){mk(x.s,pk[key(x.s)]?10:5)});
  $('p-route').scrollTo({top:0})}
 $('chg').onclick=function(){$('rform').style.display='block';$('chg').style.display='none'};
 // Nähe
@@ -73,15 +116,17 @@ $('nearbtn').onclick=function(){var c=map.getCenter(),a=[];ST.forEach(function(s
 // Tabs
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){document.querySelectorAll('nav button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('on')});$('p-'+b.dataset.t).classList.add('on')}});
 document.querySelectorAll('#flt .chip').forEach(function(c){c.onclick=function(){var k=c.dataset.f;F[k]=F[k]?0:1;c.classList.toggle('on')}});
-// Texte
-$('p-pay').innerHTML='<div class="card"><h3>So lädst du als Tesla-Fahrer</h3><table>'+
-'<tr><th>Wo</th><th>Wie</th></tr>'+
-'<tr><td><b>Tesla Supercharger</b></td><td>Stecker einstecken, Abrechnung über dein Tesla-Konto. Keine neue Anmeldung.</td></tr>'+
-'<tr><td><b>Fremde Säulen, ohne Konto</b></td><td>Seit der EU-Regel AFIR (ab 14.04.2025) müssen neue Schnelllader ab 50 kW Kartenzahlung bieten. Bei „Karte (NFC)“ in der Liste einfach EC-/Kreditkarte vorhalten. „Online/QR“ = Bezahlseite per QR-Code, meist ohne Konto, aber Daten eingeben.</td></tr>'+
-'<tr><td><b>Tesla-App an fremden Säulen</b></td><td><span class="tag w">nicht belegt</span> Ich habe keine verlässliche Quelle gefunden, dass die Tesla-App an Säulen anderer Anbieter bezahlt. Nicht darauf verlassen.</td></tr>'+
-'<tr><td><b>Roaming-Karte (EnBW, Aral pulse, Maingau)</b></td><td>Für Fremdsäulen sinnvoll, Registrierung 5–10 min online, Preis in der App vor dem Start prüfen. An Tesla-Superchargern laut Ratgeber 2026 nur an wenigen Standorten, Tesla-App ist dort zuverlässiger.</td></tr></table></div>'+
-'<div class="card"><h3>Richtpreise (€/kWh)</h3><table><tr><th>Anbieter</th><th>Preis</th></tr>'+Object.keys(PRICE).map(function(k){return'<tr><td>'+k+'</td><td>'+PRICE[k]+'</td></tr>'}).join('')+'</table><div class="honest">Stand 21.12.2026, aus Ratgebern und Preistabellen (elektronik-zeit.de, schmidtisblog.de, hh-autos.com). Quellen widersprechen sich teils (IONITY 0,69 oder 0,79–0,80 €). Immer den Preis in der App/Säule vor dem Start prüfen.</div></div>'+
-'<div class="card"><h3>Tipp</h3><div class="sub">Im Winter mit Autobahn-Tempo reichen 90 % oft knapp. Karte (NFC) als Notfalloption ins Auto, Ladestopp lieber bei 100 kW+ planen.</div></div>';
-function info(){$('p-info').innerHTML='<div class="card"><h3>Datenquellen</h3><table><tr><td>Standorte, Leistung, Zahlungsarten</td><td>Bundesnetzagentur Ladesäulenregister, Stand '+esc(META.stand)+', '+META.anzahl+' Ladeorte ≥50 kW mit CCS. Lizenz CC BY 4.0, „Bundesnetzagentur.de“.</td></tr><tr><td>Karte, Route</td><td>OpenStreetMap, Routing OSRM (öffentlicher Demo-Server), Orte Nominatim.</td></tr><tr><td>Belegung live</td><td><span class="tag w">fehlt in v0.1</span> Tesla bietet keine öffentliche Belegungs-Schnittstelle für Dritte. Offene Live-Daten gibt es über die Mobilithek (AFIR), dort ist eine kostenlose Anmeldung nötig.</td></tr><tr><td>Preise</td><td>Richtwerte mit Datum, keine Echtzeitpreise.</td></tr></table></div><div class="card"><h3>Umweg-Schätzung</h3><div class="sub">Luftlinie zur Route, hochgerechnet auf Fahrstrecke. Echte Abfahrten kennt v0.1 nicht.</div></div><div class="card"><div class="sub">Stromlotse v'+VER+' · unabhängig, nicht von Tesla.</div></div>'}
-fetch('stationen.json').then(function(r){return r.json()}).then(function(j){ST=j.s;META=j.meta;info();drawAll();if(location.hash=='#test'){$('from').value='Berlin';$('to').value='Hamburg';$('go').click()}});
+// Anbieter-Übersicht
+function provView(){var rows=Object.keys(PROV).map(function(k){var p=PROV[k];return'<tr><td><b>'+esc(p.n)+'</b><br><span class="tag '+(p.conf=='o'?'g':'w')+'">'+(p.conf=='o'?'offiziell gelesen':'unbestätigt')+'</span></td><td>'+esc(p.acc)+'<br><span class="sub">'+esc(p.price)+'</span><br><span class="sub">Quelle: <a href="'+p.link+'" target="_blank" rel="noopener">'+esc(p.src)+'</a>, Stand '+STAND+'</span></td></tr>'}).join('');
+ $('p-pay').innerHTML='<div class="card"><h3>Geht meine Tesla-Karte? Ja, über MultiPass</h3><div class="sub">Laut Tesla (Support-Seite, gelesen '+STAND+'): Tesla-Besitzer sind automatisch registriert. Aktivieren: Tesla-App → Zahlungen verwalten → Tesla MultiPass (Schlüsselkarte freischalten). Laden starten: Schlüsselkarte an der Säule antippen oder Ladeplatz in der Tesla-App wählen. Bezahlt wird mit deiner Standard-Zahlungsart im Tesla-Konto, der Preis ist der des Betreibers. Nicht möglich: Ladekarten anderer Anbieter damit bezahlen.</div><div class="honest">Welche Säulen mitmachen, ist nicht belegt. Dein Auto zeigt sie: Navigation → Einstellungen → „Ladestationen von Drittanbietern anzeigen“. Dort siehst du auch gleich, ob es für dich geht.</div><a class="btn s" style="display:block;text-align:center;line-height:48px;text-decoration:none" href="https://www.tesla.com/de_de/support/charging/ev-roaming/tesla-multipass" target="_blank" rel="noopener">Tesla-Seite zu MultiPass</a></div>'+
+ '<div class="card"><h3>Anbieter im Überblick</h3><table>'+rows+'</table></div>'+
+ '<div class="card"><h3>Ohne Konto bezahlen</h3><div class="sub">Neue Schnelllader ab 50 kW müssen seit 14.04.2025 Kartenzahlung bieten (EU-Regel AFIR). In den Karten steht „Karte am Leser“ oder „QR-Code“ nach den Angaben im Register. Das Register sagt nicht, ob die Säule wirklich gerade funktioniert.</div></div>'+
+ '<div class="honest">Preise ändern sich oft. „Unbestätigt“ heißt: nur aus Ratgebern (elektronik-zeit.de, hh-autos.com, schmidtisblog.de), nicht beim Anbieter selbst abrufbar. Immer den Preis in App oder Auto vor dem Start prüfen.</div>'}
+// Meine: Zugänge + Favoriten
+function meView(){var h='<div class="card"><h3>Was habe ich schon?</h3><div class="sub">Einmal ankreuzen, dann zeigt jede Säule „Sofort möglich“, wenn es für dich geht. Nur auf diesem Gerät gespeichert.</div>'+ACC_DEF.map(function(a){return'<label class="chk"><input type="checkbox" data-a="'+a[0]+'"'+(ACC[a[0]]?' checked':'')+'>'+esc(a[1])+'</label>'}).join('')+'</div>';
+ var ks=Object.keys(FAV).filter(function(k){return SM[k]});
+ h+='<div class="card"><h3>Favoriten ('+ks.length+')</h3><div class="sub">Mit dem Stern bei einer Säule hinzufügen. Nur auf diesem Gerät.</div></div>'+ks.map(function(k){return card(SM[k],null)}).join('');
+ $('p-me').innerHTML=h;$('p-me').querySelectorAll('input[data-a]').forEach(function(c){c.onchange=function(){ACC[c.dataset.a]=c.checked?1:0;saveAcc()}})}
+function info(){$('p-info').innerHTML='<div class="card"><h3>Datenquellen</h3><table><tr><td>Standorte, Leistung, Zahlungsarten</td><td>Bundesnetzagentur Ladesäulenregister, Stand '+esc(META.stand)+', '+META.anzahl+' Ladeorte ≥50 kW mit CCS. Lizenz CC BY 4.0, „Bundesnetzagentur.de“.</td></tr><tr><td>Karte, Route</td><td>OpenStreetMap, Routing OSRM (öffentlicher Demo-Server), Orte Nominatim, Umgebung per Overpass.</td></tr><tr><td>Frei/besetzt</td><td><span class="tag w">nicht live</span> Tesla bietet keine öffentliche Schnittstelle. Offene Live-Daten gibt es über die Mobilithek, dort braucht man ein Konto mit Organisation und ein Zertifikat. Für eine Web-App ohne eigenen Server nicht machbar, deshalb hier nicht eingebaut. Live siehst du es im Tesla-Navi (Supercharger) und in Google Maps.</td></tr><tr><td>Preise</td><td>Mit Quelle und Stand in „Anbieter“.</td></tr></table></div><div class="card"><h3>Ladeplan</h3><div class="sub">Ankunft nie unter 10 %, laden bis höchstens 80 %, Stopps mit mindestens 100 kW. Umweg ist Luftlinie zur Route, hochgerechnet. Die echte Strecke berechnet dein Navi.</div></div><div class="card"><div class="sub">LadeKieker v'+VER+' · unabhängig, nicht von Tesla.</div></div>'}
+fetch('stationen.json').then(function(r){return r.json()}).then(function(j){ST=j.s;META=j.meta;ST.forEach(function(s){SM[key(s)]=s});provView();meView();info();drawAll();if(location.hash=='#test'){$('from').value='Berlin';$('to').value='Hamburg';$('go').click()}if(location.hash=='#test2'){$('from').value='München';$('to').value='Hamburg';$('go').click()}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
