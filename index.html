@@ -18,6 +18,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.
 .leaflet-tile-pane{filter:brightness(.7) saturate(.8)}
 #panel{background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding-bottom:env(safe-area-inset-bottom)}
 @media(min-width:900px){#app{grid-template-rows:none;grid-template-columns:1fr 480px}#panel{border-top:0;border-left:1px solid var(--line)}}
+#brand{display:flex;align-items:center;gap:10px;padding:10px 14px 2px}#brand img{width:30px;height:30px;border-radius:8px;box-shadow:0 0 14px #3ddc9744}#brand b{font-size:18px;background:linear-gradient(90deg,#3ddc97,#4aa8ff);-webkit-background-clip:text;color:transparent}#brand span{margin-left:auto;font-size:11px;color:var(--mut)}
 nav{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
 nav button{flex:1;min-height:52px;border:0;border-radius:14px;background:transparent;color:var(--mut);font:600 15px inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;transition:.2s}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -61,6 +62,7 @@ a{color:var(--ac2)}
 </style></head><body><div id="splash"><img src="icon.svg" alt=""><b>LadeKieker</b></div><script>setTimeout(function(){var s=document.getElementById("splash");s.classList.add("x");setTimeout(function(){s.remove()},600)},900)</script>
 <div id="app"><div id="map"></div>
 <div id="panel">
+<div id="brand"><img src="icon.svg" alt=""><b>LadeKieker</b><span>Laden für Tesla-Fahrer</span></div>
 <nav>
 <button data-t="route" class="on"><svg viewBox="0 0 24 24"><path d="M5 19c0-6 14-2 14-8V5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg>Strecke</button>
 <button data-t="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>In der Nähe</button>
@@ -97,7 +99,7 @@ a{color:var(--ac2)}
 <section class="pane" id="p-me"></section>
 <section class="pane" id="p-info"></section>
 </div></div>
-<div id="ver">LadeKieker v0.5.1</div>
+<div id="ver">LadeKieker v0.5.2</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="app.js"></script>
 <!--upd-start--><script>/* update-hinweis v2 – gemeinsamer Baustein: "Neue Version verfügbar – Neu laden".
