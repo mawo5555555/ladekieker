@@ -1,4 +1,4 @@
-var VER='0.5.0';
+var VER='0.5.1';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0,mp:0};

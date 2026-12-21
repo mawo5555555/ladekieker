@@ -6,6 +6,8 @@
 <title>LadeKieker – Laden für Tesla-Fahrer</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LadeKieker">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--bg:#0b0f14;--glass:rgba(22,28,36,.82);--line:rgba(255,255,255,.12);--tx:#eef2f6;--mut:#93a1b1;--ac:#3ddc97;--ac2:#4aa8ff;--warn:#ffb84a;--bad:#ff6b6b}
@@ -54,8 +56,9 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:6px 4px
 a{color:var(--ac2)}
 #ver{position:fixed;right:8px;top:6px;font-size:11px;color:var(--mut);z-index:800;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:6px}
 #adv{margin:10px 0}#adv summary,details.plan summary{cursor:pointer;font-weight:700;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)}details.plan{margin:14px 0}.card.t{border-left:4px solid #e5484d}.card.d{border-left:4px solid #3ea6ff}.tag.mps,.tag.mpb{background:#1b7a3c;color:#fff}.tag.mpw{background:#8a6d00;color:#fff}.tag.mpu{background:#333;color:#aaa}
+#splash{position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 30% 20%,#17222e,#070a0e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .5s}#splash.x{opacity:0;pointer-events:none}#splash img{width:132px;height:132px;border-radius:30px;box-shadow:0 0 60px #3ddc9755;animation:sp 1s ease-out}#splash b{font-size:22px;letter-spacing:.5px;background:linear-gradient(90deg,#3ddc97,#4aa8ff);-webkit-background-clip:text;color:transparent}@keyframes sp{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}@media(prefers-reduced-motion:reduce){#splash img{animation:none}}
 .kind{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px;margin-right:6px}.kind.t{background:#e5484d33;color:#ff9aa0}.kind.d{background:#3ea6ff33;color:#8cc8ff}
-</style></head><body>
+</style></head><body><div id="splash"><img src="icon.svg" alt=""><b>LadeKieker</b></div><script>setTimeout(function(){var s=document.getElementById("splash");s.classList.add("x");setTimeout(function(){s.remove()},600)},900)</script>
 <div id="app"><div id="map"></div>
 <div id="panel">
 <nav>
@@ -94,7 +97,7 @@ a{color:var(--ac2)}
 <section class="pane" id="p-me"></section>
 <section class="pane" id="p-info"></section>
 </div></div>
-<div id="ver">LadeKieker v0.5.0</div>
+<div id="ver">LadeKieker v0.5.1</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="app.js"></script>
 <!--upd-start--><script>/* update-hinweis v2 – gemeinsamer Baustein: "Neue Version verfügbar – Neu laden".
