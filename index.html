@@ -53,6 +53,7 @@ input,select{width:100%;min-height:48px;border-radius:12px;border:1px solid var(
 table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 a{color:var(--ac2)}
 #ver{position:fixed;right:8px;top:6px;font-size:11px;color:var(--mut);z-index:800;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:6px}
+#adv{margin:10px 0}#adv summary,details.plan summary{cursor:pointer;font-weight:700;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)}details.plan{margin:14px 0}.card.t{border-left:4px solid #e5484d}.card.d{border-left:4px solid #3ea6ff}.kind{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px;margin-right:6px}.kind.t{background:#e5484d33;color:#ff9aa0}.kind.d{background:#3ea6ff33;color:#8cc8ff}
 </style></head><body>
 <div id="app"><div id="map"></div>
 <div id="panel">
@@ -67,29 +68,31 @@ a{color:var(--ac2)}
 <div id="rform">
 <label>Start</label><div class="row"><input id="from" placeholder="Ort eingeben" autocomplete="off"><button class="btn s" id="gps" style="flex:0 0 120px">Standort</button></div>
 <label>Ziel</label><input id="to" placeholder="Ort eingeben" autocomplete="off">
+<details id="adv"><summary>Ladeplan &amp; Filter (optional)</summary>
 <label>Akku beim Start (%) · Tempo auf der Autobahn</label>
 <div class="row"><input id="soc" type="number" value="90" min="10" max="100"><select id="spd"><option value="110">110 km/h</option><option value="120" selected>120 km/h</option><option value="130">130 km/h</option><option value="140">140 km/h</option><option value="150">150 km/h</option></select></div>
 <label>Akku · Abfahrt (für Wetter)</label>
 <div class="row"><select id="bat"><option value="sr" selected>Standard Range (ca. 57 kWh)</option><option value="lr">Long Range (75 kWh)</option></select><input id="wdate" type="date"><input id="whour" type="number" value="10" min="0" max="23" style="max-width:80px"></div>
 <input id="tman" type="hidden" value="5">
 <label>Mindestleistung · Bevorzugt</label>
-<div class="row"><select id="mode"><option value="150">ab 150 kW</option><option value="100">ab 100 kW</option><option value="50">ab 50 kW</option><option value="250">ab 250 kW</option></select><select id="pref"><option value="tesla">Supercharger bevorzugt</option><option value="third">Drittanbieter bevorzugt</option><option value="any">Egal (schnellster)</option></select></div>
+<div class="row"><select id="mode"><option value="50">ab 50 kW</option><option value="100">ab 100 kW</option><option value="150">ab 150 kW</option><option value="250">ab 250 kW</option></select><select id="pref"><option value="any">Egal (schnellster)</option><option value="tesla">Supercharger bevorzugt</option><option value="third">Drittanbieter bevorzugt</option></select></div>
 <div class="chips" id="flt">
 <button class="chip on" data-f="tesla">Tesla Supercharger</button>
 <button class="chip on" data-f="ionity">IONITY</button>
 <button class="chip on" data-f="more">Weitere Anbieter</button>
 <button class="chip" data-f="adhoc">nur mit Karte/ohne Konto</button>
 </div>
+</details>
 <button class="btn" id="go">Strecke berechnen</button>
 </div><button class="btn s" id="chg" style="display:none;width:100%;margin-bottom:6px">Strecke / Filter ändern</button>
-<div id="rsum"></div><div id="rlist"></div>
+<div id="rsum"></div><div id="rlist"></div><div id="rplan"></div>
 </section>
 <section class="pane" id="p-near"><div class="hint">Ladepunkte um die Kartenmitte (Karte verschieben oder „Standort“ in „Strecke“ nutzen).</div><button class="btn s" id="nearbtn">Hier suchen</button><div id="nlist"></div></section>
 <section class="pane" id="p-pay"></section>
 <section class="pane" id="p-me"></section>
 <section class="pane" id="p-info"></section>
 </div></div>
-<div id="ver">LadeKieker v0.3.1</div>
+<div id="ver">LadeKieker v0.4.0</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="app.js"></script>
 <!--upd-start--><script>/* update-hinweis v2 – gemeinsamer Baustein: "Neue Version verfügbar – Neu laden".

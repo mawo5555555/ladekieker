@@ -1,4 +1,4 @@
-var VER='0.3.1';
+var VER='0.4.0';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0};
@@ -55,7 +55,7 @@ window.umg=function(k,b){var s=SM[k];b.textContent='Prüfe …';var q='[out:json
  fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(j){var m=0,sv=0,f=0,t=0,fd=0;j.elements.forEach(function(e){var g=e.tags||{};if(/^motorway/.test(g.highway||''))m++;else if(g.highway=='services')sv++;else if(g.amenity=='toilets')t++;else fd++});
   b.parentNode.innerHTML='<div class="sub">Autobahn bis ~600 m: <b>'+(m?'ja':'nein')+'</b> · Rastanlage: <b>'+(sv?'ja':'nein')+'</b> · Essen/Café bis 300 m: <b>'+(fd?'ja ('+fd+')':'nicht eingetragen')+'</b> · WC: <b>'+(t?'ja':'nicht eingetragen')+'</b><br>Quelle OpenStreetMap, Einträge können fehlen.</div>'}).catch(function(){b.textContent='Nicht erreichbar, später nochmal'})};
 function card(s,x){var k=key(s),v=verdict(s),p=pv(s[2]),f=FAV[k]?'★':'☆';
- return '<div class="card"><div class="stat"><span class="big">'+(x&&x.km!=null?Math.round(x.km)+' km':'')+'</span><h3>'+esc(s[2])+' · '+esc(s[8])+'</h3><button class="star" onclick="fav(\''+k+'\',this)" aria-label="Favorit">'+f+'</button></div>'+
+ var T=s[2]=='Tesla';return '<div class="card '+(T?'t':'d')+'"><div class="stat"><span class="big">'+(x&&x.km!=null?Math.round(x.km)+' km':'')+'</span><h3><span class="kind '+(T?'t':'d')+'">'+(T?'SUPERCHARGER':'DRITTANBIETER')+'</span>'+esc(s[2])+' · '+esc(s[8])+'</h3><button class="star" onclick="fav(\''+k+'\',this)" aria-label="Favorit">'+f+'</button></div>'+
  '<div class="sub">'+esc(s[9])+(x&&x.d!=null?' · '+(x.d<.8?'direkt an der Strecke':'ca. +'+Math.max(1,Math.round(x.d*2*1.4/.8))+' min Umweg ('+x.d.toFixed(1)+' km abseits)'):'')+'</div>'+
  '<div class="vd '+v.l+'">'+esc(v.h)+'<small>'+esc(v.d)+'</small></div><div>'+tags(s)+'</div>'+
  '<div class="sub">'+esc(p?'Preis: '+p.price:'Preis: an der Säule/per QR, hier nicht bekannt')+'</div>'+
@@ -72,7 +72,7 @@ function getRoute(){var f=$('from').value.trim(),t=$('to').value.trim();
  if(!f||!t)return Promise.reject(new Error('Start und Ziel eingeben'));
  localStorage.setItem('lk_f',f);localStorage.setItem('lk_t',t);
  return Promise.all([geocode(f),geocode(t)]).then(function(c){return fetch('https://router.project-osrm.org/route/v1/driving/'+c[0][1]+','+c[0][0]+';'+c[1][1]+','+c[1][0]+'?overview=full&geometries=polyline').then(function(r){return r.json()})}).then(function(d){if(d.code!='Ok')throw new Error('Keine Route');var r=d.routes[0];return{poly:r.geometry,km:r.distance/1000,min:r.duration/60}})}
-$('go').onclick=function(){var b=$('go');b.textContent='Rechne …';$('rlist').innerHTML='';
+$('go').onclick=function(){var b=$('go');b.textContent='Rechne …';$('rlist').innerHTML='';$('rplan').innerHTML='';
  getRoute().then(function(r){return doRoute(r)}).then(function(){b.textContent='Strecke berechnen'}).catch(function(e){b.textContent='Strecke berechnen';$('rsum').innerHTML='<div class="honest">'+esc(e.message)+'.</div>'})};
 // Verbrauchsmodell (ungeprüft, Näherungswerte aus öffentlichen Ratgebern/Erfahrungswerten, siehe Info-Tab)
 var BAT={sr:{n:'Standard Range ca. 57 kWh nutzbar (dein Auto, aus Reichweitenwerten abgeleitet)',k:57,pk:170,f:1.0},lr:{n:'Long Range ca. 75 kWh nutzbar',k:75,pk:250,f:0.96}};
@@ -133,7 +133,7 @@ function finish(r,R,c){var p=R.p,q=R.q;ROUTE=R;rteL.clearLayers();allL.clearLaye
   h+='<div class="sub" style="margin:12px 0 0;font-weight:700;color:var(--ac)">Stopp '+(i+1)+' · Ankunft ca. '+Math.max(0,Math.round(st.arr-3))+'–'+Math.round(st.arr+3)+' % → laden auf '+st.tgt+' % (ca. '+st.min+' min)</div>'+card(x.s,x);
   if(st.alt.length)h+='<div class="sub" style="margin:4px 0 0;font-weight:700">'+(x.s[2]=='Tesla'?'Alternative Drittanbieter in der Nähe':'Alternative Supercharger in der Nähe')+'</div>'+st.alt.map(function(y){return card(y.s,y)}).join('')});
  LAST={pred:P.end,soc:soc,stops:P.stops.length};
- $('rsum').innerHTML=h;$('rform').style.display='none';$('chg').style.display='block';
+ $('rsum').innerHTML='<div class="card"><div class="stat"><span class="big">'+Math.round(R.km)+' km</span><span>ca. '+Math.floor(r.min/60)+' h '+Math.round(r.min%60)+' min</span></div><div class="sub">'+res.length+' Ladeorte bis 3 km an der Strecke · <span class="kind t">SUPERCHARGER</span><span class="kind d">DRITTANBIETER</span></div></div>';$('rplan').innerHTML='<details class="plan"><summary>Ladeplan mit Akku &amp; Tempo (Zusatz, optional)</summary>'+h+'</details>';$('rform').style.display='none';$('chg').style.display='block';
  $('rlist').innerHTML='<div class="sub" style="margin:12px 0 0;font-weight:700">Alle Ladeorte an der Strecke ('+res.length+')</div>'+(res.slice(0,150).map(function(x){return card(x.s,x)}).join('')||'<div class="honest">Nichts gefunden – Filter lockern.</div>')+(res.length>150?'<div class="hint">Nur die ersten 150 gezeigt, Karte zeigt alle.</div>':'');
  var pk={};P.stops.forEach(function(st){pk[key(st.x.s)]=1});
  res.forEach(function(x){mk(x.s,pk[key(x.s)]?10:5)});
