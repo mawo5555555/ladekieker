@@ -67,8 +67,11 @@ a{color:var(--ac2)}
 <div id="rform">
 <label>Start</label><div class="row"><input id="from" placeholder="Ort eingeben" autocomplete="off"><button class="btn s" id="gps" style="flex:0 0 120px">Standort</button></div>
 <label>Ziel</label><input id="to" placeholder="Ort eingeben" autocomplete="off">
-<label>Akku beim Start (%) · Reichweite bei 100 % (km, Autobahn/Winter)</label>
-<div class="row"><input id="soc" type="number" value="90" min="10" max="100"><input id="rng" type="number" value="300" min="100" max="600"></div>
+<label>Akku beim Start (%) · Tempo auf der Autobahn</label>
+<div class="row"><input id="soc" type="number" value="90" min="10" max="100"><select id="spd"><option value="110">110 km/h</option><option value="120" selected>120 km/h</option><option value="130">130 km/h</option><option value="140">140 km/h</option><option value="150">150 km/h</option></select></div>
+<label>Akku · Abfahrt (für Wetter)</label>
+<div class="row"><select id="bat"><option value="lr">Long Range (75 kWh)</option><option value="sr">Standard Range LFP (57 kWh)</option></select><input id="wdate" type="date"><input id="whour" type="number" value="10" min="0" max="23" style="max-width:80px"></div>
+<input id="tman" type="hidden" value="5">
 <label>Mindestleistung · Bevorzugt</label>
 <div class="row"><select id="mode"><option value="150">ab 150 kW</option><option value="100">ab 100 kW</option><option value="50">ab 50 kW</option><option value="250">ab 250 kW</option></select><select id="pref"><option value="tesla">Supercharger bevorzugt</option><option value="third">Drittanbieter bevorzugt</option><option value="any">Egal (schnellster)</option></select></div>
 <div class="chips" id="flt">
@@ -86,7 +89,7 @@ a{color:var(--ac2)}
 <section class="pane" id="p-me"></section>
 <section class="pane" id="p-info"></section>
 </div></div>
-<div id="ver">LadeKieker v0.2.2</div>
+<div id="ver">LadeKieker v0.3.0</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="app.js"></script>
 <!--upd-start--><script>/* update-hinweis v2 – gemeinsamer Baustein: "Neue Version verfügbar – Neu laden".

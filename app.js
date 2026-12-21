@@ -1,4 +1,4 @@
-var VER='0.2.2';
+var VER='0.3.0';
 var $=function(i){return document.getElementById(i)};
 var ST=[],META={},ROUTE=null,SEL=null,SM={};
 var F={tesla:1,ionity:1,more:1,adhoc:0};
@@ -73,42 +73,72 @@ function getRoute(){var f=$('from').value.trim(),t=$('to').value.trim();
  localStorage.setItem('lk_f',f);localStorage.setItem('lk_t',t);
  return Promise.all([geocode(f),geocode(t)]).then(function(c){return fetch('https://router.project-osrm.org/route/v1/driving/'+c[0][1]+','+c[0][0]+';'+c[1][1]+','+c[1][0]+'?overview=full&geometries=polyline').then(function(r){return r.json()})}).then(function(d){if(d.code!='Ok')throw new Error('Keine Route');var r=d.routes[0];return{poly:r.geometry,km:r.distance/1000,min:r.duration/60}})}
 $('go').onclick=function(){var b=$('go');b.textContent='Rechne …';$('rlist').innerHTML='';
- getRoute().then(function(r){doRoute(r);b.textContent='Strecke berechnen'}).catch(function(e){b.textContent='Strecke berechnen';$('rsum').innerHTML='<div class="honest">'+esc(e.message)+'.</div>'})};
-// Ladeplan: mehrere Stopps. Regeln: Ankunft nie unter 10 %, laden auf höchstens 80 %, Akku ca. 75 kWh, Ladeleistung grob 70 % der Säulenleistung (max. 170 kW)
-function plan(R,res,soc,rng,pref){var stops=[],pos=0,cur=soc,MIN=10,TGT=80,g=0,warn=null;
- while(g++<10){var remain=R.km-pos,reach=(cur-MIN)/100*rng;if(remain<=reach)break;
-  var lo=pos+Math.max(12,reach*.5),hi=pos+reach-3,c=res.filter(function(x){return x.km>=lo&&x.km<=hi&&x.s[3]>=100});
+ getRoute().then(function(r){return doRoute(r)}).then(function(){b.textContent='Strecke berechnen'}).catch(function(e){b.textContent='Strecke berechnen';$('rsum').innerHTML='<div class="honest">'+esc(e.message)+'.</div>'})};
+// Verbrauchsmodell (ungeprüft, Näherungswerte aus öffentlichen Ratgebern/Erfahrungswerten, siehe Info-Tab)
+var BAT={sr:{n:'Standard Range (LFP) ca. 57 kWh nutzbar',k:57,pk:170,f:1.0},lr:{n:'Long Range ca. 75 kWh nutzbar',k:75,pk:250,f:0.96}};
+function baseKwh(v){var T=[[80,12.5],[100,14.5],[120,17.5],[130,19.5],[140,21.5],[150,24]];if(v<=T[0][0])return T[0][1];for(var i=1;i<T.length;i++)if(v<=T[i][0]){var a=T[i-1],b=T[i];return a[1]+(b[1]-a[1])*(v-a[0])/(b[0]-a[0])}return 24+(v-150)*.15}
+function tempF(t){var T=[[-10,1.5],[-5,1.4],[0,1.28],[10,1.12],[20,1.0],[30,1.05]];if(t<=T[0][0])return T[0][1];for(var i=1;i<T.length;i++)if(t<=T[i][0]){var a=T[i-1],b=T[i];return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0])}return 1.05}
+function KF(){return +(localStorage.getItem('lk_k')||1)}
+function chargePower(stkW,peak,soc,t){var p=Math.min(stkW,peak),c=soc<50?1:soc<70?1-(soc-50)/20*.45:soc<80?.55-(soc-70)/10*.2:.35-(soc-80)/20*.2;var w=t<5?.75:t<12?.9:1;return Math.max(15,p*c*w*.9)}
+function chargeMin(stkW,bat,t,from,to){var m=0,s=from;while(s<to){var st=Math.min(1,to-s);m+=st/100*bat.k/chargePower(stkW,bat.pk,s+st/2,t)*60;s+=st}return m}
+// EP: Verbrauch in kWh/100 km am Punkt km (Fahrt + Höhe)
+function plan(R,res,soc,bat,pref,T,e){var stops=[],pos=0,cur=soc,MIN=10,TGT=80,g=0,warn=null,K=bat.k;
+ function used(a,b){return (e*(b-a)+R.elev(b)-R.elev(a))*KF()}   // kWh
+ function pct(k){return k/K*100}
+ while(g++<10){var rem=used(pos,R.km),avail=(cur-MIN)/100*K;if(rem<=avail)break;
+  var hiKm=pos,k2=pos;while(k2<R.km&&used(pos,k2)<avail-pct(0)){k2+=2}hiKm=k2-2;
+  var lo=pos+Math.max(12,(hiKm-pos)*.5),hi=hiKm-3,c=res.filter(function(x){return x.km>=lo&&x.km<=hi&&x.s[3]>=100});
   if(!c.length)c=res.filter(function(x){return x.km>pos+8&&x.km<=hi});
-  if(!c.length){warn='Auf Kilometer '+Math.round(pos)+'–'+Math.round(pos+reach)+' gibt es mit deinen Filtern keinen Ladeort. Filter lockern oder früher laden.';break}
+  if(!c.length){warn='Ab Kilometer '+Math.round(pos)+' gibt es mit deinen Filtern keinen Ladeort in Reichweite. Filter lockern oder früher laden.';break}
   c.forEach(function(x){var t=x.s[2]=='Tesla';x.sc=(pref=='tesla'&&t?1000:0)+(pref=='third'&&!t?1000:0)+Math.min(x.s[3],250)-x.d*25+(x.km-pos)*.6});
   c.sort(function(a,b){return b.sc-a.sc});var x=c[0];
-  var arr=cur-((x.km-pos)+x.d*2.8)/rng*100,need=(R.km-x.km)/rng*100+MIN+4,tgt=Math.min(TGT,Math.max(Math.ceil(need/5)*5,arr+10));
-  var kwh=(tgt-arr)/100*75,pw=Math.min(x.s[3],170)*.7,min=Math.round(kwh/pw*60);
+  var u=used(pos,x.km)+x.d*2*e*1.4*KF(),arr=cur-pct(u),needK=used(x.km,R.km),need=pct(needK)+MIN+5,tgt=Math.min(TGT,Math.max(Math.ceil(need/5)*5,Math.ceil((arr+10)/5)*5));
+  var min=Math.round(chargeMin(x.s[3],bat,T,arr,tgt));
   var alt=res.filter(function(y){return y!==x&&Math.abs(y.km-x.km)<=30&&y.s[3]>=50&&((x.s[2]=='Tesla')?y.s[2]!='Tesla':y.s[2]=='Tesla')}).sort(function(a,b){return b.s[3]-a.s[3]}).slice(0,2);
-  stops.push({x:x,arr:arr,tgt:tgt,min:min,alt:alt});pos=x.km;cur=tgt}
- return{stops:stops,end:cur-(R.km-pos)/rng*100,warn:warn}}
+  stops.push({x:x,arr:arr,tgt:tgt,min:min,alt:alt,u:u});pos=x.km;cur=tgt}
+ var endU=pct(used(pos,R.km));return{stops:stops,end:cur-endU,endU:endU,warn:warn}}
+function ctx(p){ // Wetter + Höhe (Open-Meteo, kostenlos, ohne Schlüssel); bei Fehler Ersatzwerte
+ var n=12,pts=[];for(var i=0;i<n;i++)pts.push(p[Math.round(i*(p.length-1)/(n-1))]);
+ var dt=$('wdate').value||'';
+ var w=fetch('https://api.open-meteo.com/v1/forecast?latitude='+pts.map(function(z){return z[0].toFixed(2)}).join(',')+'&longitude='+pts.map(function(z){return z[1].toFixed(2)}).join(',')+'&hourly=temperature_2m,wind_speed_10m&forecast_days=7&timezone=auto').then(function(r){return r.json()}).then(function(j){var a=Array.isArray(j)?j:[j];var tm=[],wd=[];a.forEach(function(o){var h=o.hourly,idx=0;if(dt){var ix=h.time.findIndex(function(t){return t.indexOf(dt+'T'+($('whour').value||'10'))==0});if(ix>=0)idx=ix}tm.push(h.temperature_2m[idx]);wd.push(h.wind_speed_10m[idx])});return{t:tm.reduce(function(x,y){return x+y},0)/tm.length,w:Math.max.apply(null,wd),ok:1}}).catch(function(){return{t:+$('tman').value||5,w:0,ok:0}});
+ var m=Math.min(100,Math.max(30,Math.round(p.length/1)));var ep=[];for(var i=0;i<m;i++)ep.push(p[Math.round(i*(p.length-1)/(m-1))]);
+ var el=fetch('https://api.open-meteo.com/v1/elevation?latitude='+ep.map(function(z){return z[0].toFixed(3)}).join(',')+'&longitude='+ep.map(function(z){return z[1].toFixed(3)}).join(',')).then(function(r){return r.json()}).then(function(j){return j.elevation}).catch(function(){return null});
+ return Promise.all([w,el]).then(function(r){return{w:r[0],el:r[1],ep:ep}})}
+function mkElev(R,el,ep,mass){ // kumulierte Höhenenergie kWh bei km
+ var ks=[],es=[0],acc=0;for(var i=0;i<ep.length;i++){var idx=Math.round(i*(R.p.length-1)/(ep.length-1));ks.push(R.cum[idx])}
+ if(el)for(var i=1;i<el.length;i++){var d=el[i]-el[i-1];acc+=(d>0?d:d*.65)*mass*9.81/3.6e6;es.push(acc)}
+ return function(km){if(!el)return 0;for(var i=1;i<ks.length;i++)if(km<=ks[i])return es[i-1]+(es[i]-es[i-1])*(km-ks[i-1])/Math.max(.001,ks[i]-ks[i-1]);return es[es.length-1]}}
 function doRoute(r){var p=dec(r.poly),cum=[0];for(var i=1;i<p.length;i++)cum.push(cum[i-1]+hav(p[i-1][0],p[i-1][1],p[i][0],p[i][1]));
  var q=[],qc=[],last=-9;for(var i=0;i<p.length;i++){if(cum[i]-last>=.8||i==p.length-1){q.push(p[i]);qc.push(cum[i]);last=cum[i]}}
- var R={p:p,cum:cum,q:q,qc:qc,km:cum[cum.length-1]};ROUTE=R;rteL.clearLayers();allL.clearLayers();
+ var R={p:p,cum:cum,q:q,qc:qc,km:cum[cum.length-1]};
+ return ctx(p).then(function(c){R.elev=mkElev(R,c.el,c.ep,1850);finish(r,R,c)})}
+function finish(r,R,c){var p=R.p,q=R.q;ROUTE=R;rteL.clearLayers();allL.clearLayers();
  L.polyline(p,{color:'#3ddc97',weight:5,opacity:.85}).addTo(rteL);map.fitBounds(L.polyline(p).getBounds(),{padding:[20,20]});
  var mnla=1e9,mxla=-1e9,mnlo=1e9,mxlo=-1e9;q.forEach(function(z){mnla=Math.min(mnla,z[0]);mxla=Math.max(mxla,z[0]);mnlo=Math.min(mnlo,z[1]);mxlo=Math.max(mxlo,z[1])});
  var W=3,res=[];for(var i=0;i<ST.length;i++){var s=ST[i];if(s[0]<mnla-.05||s[0]>mxla+.05||s[1]<mnlo-.08||s[1]>mxlo+.08||!fok(s))continue;var n=nearest(R,s[0],s[1]);if(n[0]<=W)res.push({s:s,d:n[0],km:n[1]})}
  res.sort(function(a,b){return a.km-b.km});
- var soc=+$('soc').value,rng=+$('rng').value,arr=soc-R.km/rng*100,need=arr<10;
- var P=need?plan(R,res,soc,rng,$('pref').value):{stops:[],end:arr};
+ var bat=BAT[$('bat').value],soc=+$('soc').value,T=c.w.t,avg=R.km/(r.min/60),v=Math.min(+$('spd').value,Math.max(70,avg*1.15)),e=baseKwh(v)*tempF(T)*bat.f/100;
+ var tot=(e*R.km+R.elev(R.km))*KF(),arr=soc-tot/bat.k*100,need=arr<12;
+ var P=need?plan(R,res,soc,bat,$('pref').value,T,e):{stops:[],end:arr,endU:tot/bat.k*100};
+ var sp=Math.max(4,Math.round((need?P.stops.length+1:1)*3+P.endU*.06));
+ var lo=Math.max(0,Math.round(P.end-sp)),hi=Math.round(P.end+sp);
  var h='<div class="card"><div class="stat"><span class="big">'+Math.round(R.km)+' km</span><span>ca. '+Math.floor(r.min/60)+' h '+Math.round(r.min%60)+' min Fahrzeit</span></div>';
  var tm=P.stops.reduce(function(a,s){return a+s.min},0);
- h+=need?'<div class="tag w">'+P.stops.length+' Ladestopp'+(P.stops.length==1?'':'s')+', ca. '+tm+' min laden</div><div class="tag g">Ankunft ca. '+Math.max(0,Math.round(P.end))+' %</div>':'<div class="tag g">Ankunft ca. '+Math.round(arr)+' % – ohne Ladestopp machbar</div>';
- h+='<div class="sub">'+res.length+' Ladeorte bis 3 km an der Strecke mit deinen Filtern. Zeiten sind grobe Schätzungen (Akku 75 kWh, Winter).</div></div>';
+ h+=need?'<div class="tag w">'+P.stops.length+' Ladestopp'+(P.stops.length==1?'':'s')+', ca. '+tm+' min laden</div>':'<div class="tag g">ohne Ladestopp machbar</div>';
+ h+='<div class="tag g">Ankunft ca. '+lo+'–'+hi+' %</div>';
+ h+='<div class="sub" style="margin-top:6px"><b>Grundlage:</b> '+(e*100).toFixed(1)+' kWh/100 km bei '+Math.round(v)+' km/h und '+Math.round(T)+' °C'+(c.w.ok?' (Wettervorhersage Open-Meteo)':' (Wetter nicht erreichbar, Ersatzwert)')+', '+(c.el?'Höhenprofil (Open-Meteo) eingerechnet':'Höhe nicht eingerechnet')+', '+bat.n+(KF()!=1?', dein Lernfaktor '+KF().toFixed(2):'')+'. Wind '+(c.w.w>25?'stark ('+Math.round(c.w.w)+' km/h, kostet zusätzlich, Spanne eher unten)':'nicht eingerechnet')+'. Ladezeit mit Ladekurve, bei Kälte langsamer. <b>Ungeprüft</b>: Werte sind Näherungen, nach der Fahrt unter „Meine“ den echten Stand eintragen.</div>'+
+  '<div class="sub">'+res.length+' Ladeorte bis 3 km an der Strecke mit deinen Filtern.</div></div>';
  if(P.warn)h+='<div class="honest">'+esc(P.warn)+'</div>';
  P.stops.forEach(function(st,i){var x=st.x;
-  h+='<div class="sub" style="margin:12px 0 0;font-weight:700;color:var(--ac)">Stopp '+(i+1)+' · Ankunft '+Math.max(0,Math.round(st.arr))+' % → laden auf '+st.tgt+' % (ca. '+st.min+' min)</div>'+card(x.s,x);
+  h+='<div class="sub" style="margin:12px 0 0;font-weight:700;color:var(--ac)">Stopp '+(i+1)+' · Ankunft ca. '+Math.max(0,Math.round(st.arr-3))+'–'+Math.round(st.arr+3)+' % → laden auf '+st.tgt+' % (ca. '+st.min+' min)</div>'+card(x.s,x);
   if(st.alt.length)h+='<div class="sub" style="margin:4px 0 0;font-weight:700">'+(x.s[2]=='Tesla'?'Alternative Drittanbieter in der Nähe':'Alternative Supercharger in der Nähe')+'</div>'+st.alt.map(function(y){return card(y.s,y)}).join('')});
+ LAST={pred:P.end,soc:soc,stops:P.stops.length};
  $('rsum').innerHTML=h;$('rform').style.display='none';$('chg').style.display='block';
  $('rlist').innerHTML='<div class="sub" style="margin:12px 0 0;font-weight:700">Alle Ladeorte an der Strecke ('+res.length+')</div>'+(res.slice(0,150).map(function(x){return card(x.s,x)}).join('')||'<div class="honest">Nichts gefunden – Filter lockern.</div>')+(res.length>150?'<div class="hint">Nur die ersten 150 gezeigt, Karte zeigt alle.</div>':'');
  var pk={};P.stops.forEach(function(st){pk[key(st.x.s)]=1});
  res.forEach(function(x){mk(x.s,pk[key(x.s)]?10:5)});
- $('p-route').scrollTo({top:0})}
+ $('p-route').scrollTo({top:0});meView()}
+var LAST=null;
 $('chg').onclick=function(){$('rform').style.display='block';$('chg').style.display='none'};
 // Nähe
 $('nearbtn').onclick=function(){var c=map.getCenter(),a=[];ST.forEach(function(s){if(fok(s)){var d=hav(c.lat,c.lng,s[0],s[1]);if(d<40)a.push({s:s,d:d})}});a.sort(function(x,y){return x.d-y.d});
@@ -126,7 +156,7 @@ function provView(){var rows=Object.keys(PROV).map(function(k){var p=PROV[k];ret
 function meView(){var h='<div class="card"><h3>Was habe ich schon?</h3><div class="sub">Einmal ankreuzen, dann zeigt jede Säule „Sofort möglich“, wenn es für dich geht. Nur auf diesem Gerät gespeichert.</div>'+ACC_DEF.map(function(a){return'<label class="chk"><input type="checkbox" data-a="'+a[0]+'"'+(ACC[a[0]]?' checked':'')+'>'+esc(a[1])+'</label>'}).join('')+'</div>';
  var ks=Object.keys(FAV).filter(function(k){return SM[k]});
  h+='<div class="card"><h3>Favoriten ('+ks.length+')</h3><div class="sub">Mit dem Stern bei einer Säule hinzufügen. Nur auf diesem Gerät.</div></div>'+ks.map(function(k){return card(SM[k],null)}).join('');
- $('p-me').innerHTML=h;$('p-me').querySelectorAll('input[data-a]').forEach(function(c){c.onchange=function(){ACC[c.dataset.a]=c.checked?1:0;saveAcc()}})}
+ h+='<div class="card"><h3>Nachlernen</h3><div class="sub">Nach der Fahrt den echten Ankunftsstand eintragen, die App passt ihren Verbrauchsfaktor an (nur auf diesem Gerät). Aktuell: '+KF().toFixed(2)+(LAST?'. Letzte Rechnung: Ankunft ca. '+Math.round(LAST.pred)+' % bei Start '+LAST.soc+' %.':'. Erst eine Strecke berechnen.')+'</div>'+(LAST?'<label>Echter Ankunftsstand (%)</label><input id="real" type="number" min="0" max="100"><button class="btn" id="learn">Faktor anpassen</button>':'')+'<button class="btn s" id="kreset" style="margin-top:8px;width:100%">Faktor zurücksetzen</button></div>';$('p-me').innerHTML=h;var lb=$('learn');if(lb)lb.onclick=function(){var rl=+$('real').value;if(isNaN(rl)||!$('real').value)return;var bat=BAT[$('bat').value];var pu=(LAST.soc-LAST.pred),ru=(LAST.soc-rl);if(LAST.stops>0){alert('Mit Ladestopps ist die Auswertung ungenau, trag den Stand nur für Fahrten ohne Stopp ein oder wiederhole je Etappe.');return}if(pu<5)return;var k=KF()*(1+.5*(ru/pu-1));k=Math.max(.7,Math.min(1.5,k));localStorage.setItem('lk_k',k.toFixed(3));meView()};var kr=$('kreset');if(kr)kr.onclick=function(){localStorage.removeItem('lk_k');meView()};$('p-me').querySelectorAll('input[data-a]').forEach(function(c){c.onchange=function(){ACC[c.dataset.a]=c.checked?1:0;saveAcc()}})}
 function info(){$('p-info').innerHTML='<div class="card"><h3>Datenquellen</h3><table><tr><td>Standorte, Leistung, Zahlungsarten</td><td>Bundesnetzagentur Ladesäulenregister, Stand '+esc(META.stand)+', '+META.anzahl+' Ladeorte ≥50 kW mit CCS. Lizenz CC BY 4.0, „Bundesnetzagentur.de“.</td></tr><tr><td>Karte, Route</td><td>OpenStreetMap, Routing OSRM (öffentlicher Demo-Server), Orte Nominatim, Umgebung per Overpass.</td></tr><tr><td>Frei/besetzt</td><td><span class="tag w">nicht live</span> Tesla bietet keine öffentliche Schnittstelle. Offene Live-Daten gibt es über die Mobilithek, dort braucht man ein Konto mit Organisation und ein Zertifikat. Für eine Web-App ohne eigenen Server nicht machbar, deshalb hier nicht eingebaut. Live siehst du es im Tesla-Navi (Supercharger) und in Google Maps.</td></tr><tr><td>Preise</td><td>Mit Quelle und Stand in „Anbieter“.</td></tr></table></div><div class="card"><h3>Ladeplan</h3><div class="sub">Ankunft nie unter 10 %, laden bis höchstens 80 %, Stopps mit mindestens 100 kW. Umweg ist Luftlinie zur Route, hochgerechnet. Die echte Strecke berechnet dein Navi.</div></div><div class="card"><div class="sub">LadeKieker v'+VER+' · unabhängig, nicht von Tesla.</div></div>'}
 fetch('stationen.json').then(function(r){return r.json()}).then(function(j){ST=j.s;META=j.meta;ST.forEach(function(s){SM[key(s)]=s});provView();meView();info();drawAll();if(location.hash=='#test'){$('from').value='Berlin';$('to').value='Hamburg';$('go').click()}if(location.hash=='#test2'){$('from').value='München';$('to').value='Hamburg';$('go').click()}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
